@@ -72,9 +72,13 @@
             text-align: center;
         }
 
-        /* TEST VIEW STYLES */
-        #type-indicator { font-size: 0.9rem; color: var(--text-light); text-transform: uppercase; letter-spacing: 1px; }
-        #question { font-size: 2.5rem; margin: 20px 0; font-weight: bold; }
+        /* FILTERS & INPUTS */
+        .controls-container {
+            margin-bottom: 20px;
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+        }
         input[type="number"], select {
             width: 85%;
             padding: 12px;
@@ -86,8 +90,13 @@
             transition: border-color 0.3s;
             background: var(--card-bg);
             color: var(--text);
+            margin: 0 auto;
         }
         input:focus, select:focus { border-color: var(--primary); }
+
+        /* TEST VIEW SPECIFICS */
+        #type-indicator { font-size: 0.9rem; color: var(--text-light); text-transform: uppercase; letter-spacing: 1px; }
+        #question { font-size: 2.5rem; margin: 15px 0 20px 0; font-weight: bold; }
         button.action-btn {
             margin-top: 15px;
             padding: 12px 25px;
@@ -107,12 +116,6 @@
         #stats { margin-top: 25px; font-size: 0.85rem; color: var(--text-light); display: flex; justify-content: space-around; border-top: 1px solid var(--border); padding-top: 15px; }
 
         /* LEARN VIEW TWO-COLUMN LAYOUT */
-        .learn-controls {
-            margin-bottom: 20px;
-            display: flex;
-            flex-direction: column;
-            gap: 10px;
-        }
         .two-column-layout {
             display: flex;
             gap: 20px;
@@ -148,7 +151,7 @@
 
 <div id="learn-view" class="view-panel active">
     <div class="card">
-        <div class="learn-controls">
+        <div class="learn-controls controls-container">
             <select id="learn-type-select" onchange="handleLearnTypeChange()">
                 <option value="tables">Multiplication Tables (11-30)</option>
                 <option value="squares">Squares (11-30)</option>
@@ -168,6 +171,17 @@
 
 <div id="test-view" class="view-panel">
     <div class="card">
+        <div class="controls-container">
+            <select id="test-type-select" onchange="handleTestFilterChange()">
+                <option value="mixed">Mixed Rotation (5:1:1)</option>
+                <option value="tables">Multiplication Only</option>
+                <option value="squares">Squares Only</option>
+                <option value="cubes">Cubes Only</option>
+            </select>
+        </div>
+
+        <hr style="border: 0; border-top: 1px solid var(--border); margin-bottom: 15px;">
+
         <div id="type-indicator">Loading...</div>
         <div id="question">?</div>
         <input type="number" id="answer-input" placeholder="Your answer" autocomplete="off">
@@ -176,7 +190,7 @@
         <div id="feedback"></div>
         
         <div id="stats">
-            <span>Sequence: <span id="seq-count">0/7</span></span>
+            <span id="seq-stat-wrapper">Sequence: <span id="seq-count">0/7</span></span>
             <span>Wrong Pool Size: <span id="pool-size">0</span></span>
         </div>
     </div>
@@ -191,9 +205,8 @@
         }
     }
 
-    // Filtered multiplication table pool specifically for testing
-    // Excludes items multiplied by 1, 2, 10, 20, 30
-    const testTables = allTables.filter(q => ![1, 2, 10, 20, 30].includes(q.subNum));
+    const forbidden = [1, 2, 10, 20, 30];
+    const testTables = allTables.filter(q => !forbidden.includes(q.num) && !forbidden.includes(q.subNum));
 
     const squares = [];
     for (let i = 11; i <= 30; i++) {
@@ -220,7 +233,7 @@
         }
     }
 
-    // ================= LEARN ENGINE (SPLIT COLS) =================
+    // ================= LEARN ENGINE =================
     function initLearnView() {
         const tableSelector = document.getElementById('table-number-select');
         let selectHtml = '';
@@ -240,13 +253,11 @@
             renderTableRows();
         } else if (type === 'squares') {
             tableSelector.classList.add('hidden');
-            // Column 1: 11-20, Column 2: 21-30
             const leftData = squares.filter(q => q.num >= 11 && q.num <= 20);
             const rightData = squares.filter(q => q.num >= 21 && q.num <= 30);
             renderSplitColumns(leftData, rightData);
         } else if (type === 'cubes') {
             tableSelector.classList.add('hidden');
-            // Column 1: 1-10, Column 2: 11-20
             const leftData = cubes.filter(q => q.num >= 1 && q.num <= 10);
             const rightData = cubes.filter(q => q.num >= 11 && q.num <= 20);
             renderSplitColumns(leftData, rightData);
@@ -257,7 +268,6 @@
         const targetNum = parseInt(document.getElementById('table-number-select').value);
         const fullTable = allTables.filter(q => q.num === targetNum);
         
-        // Column 1: Multipliers 1-5, Column 2: Multipliers 6-10
         const leftData = fullTable.filter(q => q.subNum >= 1 && q.subNum <= 5);
         const rightData = fullTable.filter(q => q.subNum >= 6 && q.subNum <= 10);
         
@@ -279,6 +289,12 @@
     let previousQuestionText = ""; 
     let isShowingFeedback = false;
 
+    function handleTestFilterChange() {
+        // Reset feedback state and fetch a question matching the new filter rule immediately
+        isShowingFeedback = false;
+        nextQuestion();
+    }
+
     function getRandomWeighted(arr) {
         let validChoices = arr.filter(q => q.text !== previousQuestionText);
         if (validChoices.length === 0) validChoices = arr; 
@@ -299,10 +315,21 @@
         document.getElementById('feedback').innerText = '';
         document.getElementById('submit-btn').innerText = 'Submit';
 
-        const expectedType = pattern[currentPatternIndex];
-        
-        // Pulls from filtered testTables pool instead of allTables
-        let targetPool = expectedType === 'Table' ? testTables : (expectedType === 'Square' ? squares : cubes);
+        const mode = document.getElementById('test-type-select').value;
+        let targetPool;
+
+        // Route target pools based on selected mode
+        if (mode === 'mixed') {
+            document.getElementById('seq-stat-wrapper').style.visibility = 'visible';
+            const expectedType = pattern[currentPatternIndex];
+            targetPool = expectedType === 'Table' ? testTables : (expectedType === 'Square' ? squares : cubes);
+        } else {
+            // Hide the 7-step metric counter if we are locked into an exclusive focus category
+            document.getElementById('seq-stat-wrapper').style.visibility = 'hidden';
+            if (mode === 'tables') targetPool = testTables;
+            else if (mode === 'squares') targetPool = squares;
+            else targetPool = cubes;
+        }
 
         currentQuestion = getRandomWeighted(targetPool);
         
@@ -346,7 +373,11 @@
             currentQuestion.weight += 2; 
         }
 
-        currentPatternIndex = (currentPatternIndex + 1) % pattern.length;
+        // Only progress the sequence pointer if we are currently using the mixed rotation mode
+        const mode = document.getElementById('test-type-select').value;
+        if (mode === 'mixed') {
+            currentPatternIndex = (currentPatternIndex + 1) % pattern.length;
+        }
         submitBtn.innerText = 'Next Question';
     }
 
