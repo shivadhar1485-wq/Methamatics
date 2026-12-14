@@ -609,7 +609,8 @@
 <script>
     // ================= STORAGE & DATA GENERATION =================
     const STORAGE_KEY = 'math_mastery_weights_v2';
-    const REFLEX_THRESHOLD_MS = 3500; // 3.5 seconds threshold for reflex conditioning
+    const BASE_REFLEX_MS = 3500;     // 3.5s for a single entry
+    const EXTRA_ITEM_ALLOWANCE_MS = 2200; // +2.2s per additional factor pair/identity
 
     function loadSavedWeights() {
         try {
@@ -869,9 +870,9 @@
     let questionStartTime = 0;
 
     // Keypad state
-    let enteredChips = []; // [{ key: '17x3', label: '17 × 3' }, { key: '15^2', label: '15²' }]
-    let currentBuffer = ""; // e.g., "17", "17x", "17x3"
-    let inputModeType = 'single'; // 'single' | 'pairs' | 'blind'
+    let enteredChips = [];
+    let currentBuffer = "";
+    let inputModeType = 'single';
     let stagePlaceholderText = "Tap numbers below";
 
     function setTestDirection(dir) {
@@ -989,7 +990,6 @@
             cbBtn.disabled = true;
             addBtn.disabled = false;
         } else {
-            // 'blind' mode: allows ×, x², and x³
             mulBtn.disabled = false;
             sqBtn.disabled = false;
             cbBtn.disabled = false;
@@ -1039,7 +1039,6 @@
             currentBuffer += 'x';
             renderAnswerStage();
         } else {
-            // If user already typed "12x6" and taps "×" again, lock "12 × 6" as a pill!
             commitBufferIfCompletePair();
             renderAnswerStage();
         }
@@ -1234,8 +1233,14 @@
             renderAnswerStage();
         }
 
-        const elapsedSec = ((performance.now() - questionStartTime) / 1000).toFixed(1);
-        const isSlow = (performance.now() - questionStartTime) > REFLEX_THRESHOLD_MS;
+        const elapsedMs = performance.now() - questionStartTime;
+        const elapsedSec = (elapsedMs / 1000).toFixed(1);
+
+        // Fair scaled time limit: 3.5s for 1 item + 2.2s per extra pair/identity
+        const requiredCount = Math.max(1, expectedIdentities.length);
+        const allowedMs = BASE_REFLEX_MS + (requiredCount - 1) * EXTRA_ITEM_ALLOWANCE_MS;
+        const allowedSec = (allowedMs / 1000).toFixed(1);
+        const isSlow = elapsedMs > allowedMs;
 
         let isCorrect = false;
         let wrongMessage = "";
@@ -1317,7 +1322,7 @@
 
             if (isSlow) {
                 feedbackEl.className = 'slow';
-                feedbackEl.innerText = `Slow (${elapsedSec}s) — kept in pool${summary}`;
+                feedbackEl.innerText = `Slow (${elapsedSec}s / ${allowedSec}s limit) — kept in pool${summary}`;
                 itemsToUpdate.forEach(item => { item.weight += 1; });
             } else {
                 feedbackEl.className = 'correct';
@@ -1376,3 +1381,4 @@
 
 </body>
 </html>
+      
